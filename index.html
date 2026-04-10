@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AquaSense — Smart Public Restroom Simulation</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" />
+</head>
+<body>
+
+  <!-- ═══ HEADER ═══════════════════════════════════════════════ -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="logo">
+        <span class="logo-mark">AS</span>
+        <span class="logo-name">Aqua<em>Sense</em></span>
+      </div>
+      <div class="header-tags">
+        <span class="tag tag-sdg">SDG 6 · Clean Water &amp; Sanitation</span>
+        <span class="tag tag-env">Environmental Studies · Group Project</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <div class="live-dot"></div>
+      <span class="live-label">LIVE SIMULATION</span>
+      <span class="clock" id="clock">00:00:00</span>
+    </div>
+  </header>
+
+  <!-- ═══ MAIN LAYOUT ══════════════════════════════════════════ -->
+  <main class="layout">
+
+    <!-- ─── LEFT: RESTROOM CANVAS MAP ─────────────────────── -->
+    <section class="room-section">
+      <div class="section-label">Public Restroom · Top-Down Floor View</div>
+
+      <div class="room-wrapper">
+        <canvas id="roomCanvas" width="520" height="420"></canvas>
+        <div class="room-overlays">
+          <div class="overlay-badge" id="badge-occupancy" style="top:8px;left:8px">
+            <span class="ob-dot"></span>
+            <span class="ob-text" id="occ-text">Unoccupied</span>
+          </div>
+          <div class="overlay-badge" id="badge-odour" style="top:8px;right:8px">
+            <span class="ob-icon">💨</span>
+            <span class="ob-text" id="odour-badge-text">Air: Fresh</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="map-hint">↑ Click on any stall, sink, pedal, or fan to interact</div>
+
+      <div class="scenario-bar">
+        <span class="scenario-label">Simulate:</span>
+        <button class="scn-btn" onclick="triggerScenario('rush')">🏃 Rush Hour</button>
+        <button class="scn-btn" onclick="triggerScenario('odour')">🤢 Odour Spike</button>
+        <button class="scn-btn scn-danger" onclick="triggerScenario('flood')">🌊 Flood Alert</button>
+        <button class="scn-btn" onclick="triggerScenario('reset')">↺ Reset</button>
+      </div>
+    </section>
+
+    <!-- ─── RIGHT: TECH PANELS ────────────────────────────── -->
+    <aside class="panels-section">
+
+      <!-- ── PANEL 1: SMART PEDAL ──────────────────────── -->
+      <div class="panel" id="panel-pedal">
+        <div class="panel-header">
+          <span class="panel-icon">🦶</span>
+          <div>
+            <div class="panel-title">Smart Foot Pedal</div>
+            <div class="panel-sub">Pressure-sensing · Auto-cutoff · Water saving</div>
+          </div>
+          <div class="panel-status" id="pedal-status-pill">STANDBY</div>
+        </div>
+
+        <div class="pedal-modes">
+          <button class="mode-btn active" id="mode-smart"    onclick="setPedalMode('smart')">🧠 Smart</button>
+          <button class="mode-btn"        id="mode-standard" onclick="setPedalMode('standard')">💧 Standard</button>
+          <button class="mode-btn"        id="mode-off"      onclick="setPedalMode('off')">⛔ Off</button>
+        </div>
+
+        <div class="slider-row" id="cutoff-row">
+          <label>Auto-cutoff</label>
+          <input type="range" min="5" max="30" value="10" id="cutoff-slider" oninput="updateCutoff(this.value)" />
+          <span id="cutoff-val">10s</span>
+        </div>
+
+        <div class="pedal-btn-wrap">
+          <button class="pedal-btn" id="pedalBtn"
+            onmousedown="startFlow()" onmouseup="stopFlow()"
+            onmouseleave="stopFlow()"
+            ontouchstart="startFlow(event)" ontouchend="stopFlow()">
+            <span class="pedal-emoji">🦶</span>
+            <span class="pedal-hint" id="pedal-hint">Hold to activate</span>
+          </button>
+        </div>
+
+        <div class="flow-stats">
+          <div class="flow-row">
+            <span>Time active</span>
+            <span class="mono" id="flow-time">0s</span>
+          </div>
+          <div class="flow-bar-wrap">
+            <div class="flow-bar" id="flow-bar"></div>
+          </div>
+          <div class="flow-row">
+            <span>Water used</span>
+            <span class="mono" id="flow-used">0.00 L</span>
+          </div>
+          <div class="flow-row">
+            <span>Saved vs standard tap</span>
+            <span class="mono green" id="flow-saved">— L</span>
+          </div>
+        </div>
+
+        <div class="mini-table-wrap">
+          <div class="mini-table-title">Session Log</div>
+          <table class="mini-table" id="pedal-log">
+            <thead>
+              <tr><th>Time</th><th>Mode</th><th>Used</th><th>Saved</th></tr>
+            </thead>
+            <tbody id="pedal-log-body"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- ── PANEL 2: INDIA TOILET ─────────────────────── -->
+      <div class="panel" id="panel-toilet">
+        <div class="panel-header">
+          <span class="panel-icon">🚽</span>
+          <div>
+            <div class="panel-title">IndiaToilet System</div>
+            <div class="panel-sub">Smart adapted · Low-cost retrofit · India-first</div>
+          </div>
+          <div class="panel-status green" id="toilet-status-pill">READY</div>
+        </div>
+
+        <div class="toilet-grid">
+          <div class="tctl-card" id="tctl-power">
+            <div class="tctl-icon">⚡</div>
+            <div class="tctl-label">Main Power</div>
+            <label class="switch">
+              <input type="checkbox" id="powerSwitch" checked onchange="togglePower(this.checked)" />
+              <span class="slider-sw"></span>
+            </label>
+          </div>
+          <div class="tctl-card" id="tctl-seat">
+            <div class="tctl-icon">🪑</div>
+            <div class="tctl-label">Seat</div>
+            <button class="tctl-btn" id="seatBtn" onclick="toggleSeat()">Closed</button>
+          </div>
+          <div class="tctl-card" id="tctl-uv">
+            <div class="tctl-icon">☢️</div>
+            <div class="tctl-label">UV-C Pulse</div>
+            <button class="tctl-btn" id="uvBtn" onclick="triggerUV()">Activate</button>
+          </div>
+          <div class="tctl-card" id="tctl-spray">
+            <div class="tctl-icon">🧴</div>
+            <div class="tctl-label">Seat Spray</div>
+            <button class="tctl-btn" id="sprayBtn" onclick="triggerSpray()">Activate</button>
+          </div>
+        </div>
+
+        <div class="flush-section">
+          <div class="flush-modes">
+            <button class="fmode-btn active" id="fmode-full" onclick="setFlushMode('full')">Full 6L</button>
+            <button class="fmode-btn"        id="fmode-half" onclick="setFlushMode('half')">Half 3L</button>
+            <button class="fmode-btn"        id="fmode-eco"  onclick="setFlushMode('eco')">Eco 2L</button>
+          </div>
+          <button class="flush-btn" id="flushBtn" onclick="doFlush()">
+            <span id="flush-label">🌀 Flush</span>
+          </button>
+        </div>
+
+        <div class="slider-row">
+          <label>Water pressure</label>
+          <input type="range" min="10" max="100" value="75" id="pressure-slider" oninput="updatePressure(this.value)" />
+          <span id="pressure-val">75%</span>
+        </div>
+
+        <div class="terminal" id="toilet-terminal">
+          <span class="t-prompt">&gt;</span> System ready. All functions nominal.
+        </div>
+
+        <div class="voice-row">
+          <input type="text" class="voice-input" id="voiceInput"
+            placeholder="Command: flush / open seat / sanitize / uv / eco mode"
+            onkeydown="if(event.key==='Enter') sendVoice()" />
+          <button class="voice-send" onclick="sendVoice()">⏎</button>
+        </div>
+      </div>
+
+      <!-- ── PANEL 3: ALARM SYSTEM ──────────────────────── -->
+      <div class="panel" id="panel-alarm">
+        <div class="panel-header">
+          <span class="panel-icon">🚨</span>
+          <div>
+            <div class="panel-title">Environmental Alarm</div>
+            <div class="panel-sub">Multi-sensor · Auto-response · Alert log</div>
+          </div>
+          <div class="panel-status green" id="alarm-status-pill">ALL CLEAR</div>
+        </div>
+
+        <div class="sensor-grid">
+          <div class="sensor-card" id="sc-nh3">
+            <div class="sc-top"><span class="sc-name">NH₃ Ammonia</span><div class="led green" id="led-nh3"></div></div>
+            <div class="sc-val mono" id="val-nh3">12 ppm</div>
+            <div class="sc-bar-wrap"><div class="sc-bar" id="bar-nh3" style="width:48%"></div></div>
+            <div class="sc-limit">Limit: 25 ppm</div>
+          </div>
+          <div class="sensor-card" id="sc-h2s">
+            <div class="sc-top"><span class="sc-name">H₂S Sulphide</span><div class="led green" id="led-h2s"></div></div>
+            <div class="sc-val mono" id="val-h2s">4 ppm</div>
+            <div class="sc-bar-wrap"><div class="sc-bar" id="bar-h2s" style="width:40%"></div></div>
+            <div class="sc-limit">Limit: 10 ppm</div>
+          </div>
+          <div class="sensor-card" id="sc-humid">
+            <div class="sc-top"><span class="sc-name">Humidity</span><div class="led green" id="led-humid"></div></div>
+            <div class="sc-val mono" id="val-humid">66%</div>
+            <div class="sc-bar-wrap"><div class="sc-bar" id="bar-humid" style="width:66%"></div></div>
+            <div class="sc-limit">Limit: 85%</div>
+          </div>
+          <div class="sensor-card" id="sc-temp">
+            <div class="sc-top"><span class="sc-name">Temperature</span><div class="led green" id="led-temp"></div></div>
+            <div class="sc-val mono" id="val-temp">28°C</div>
+            <div class="sc-bar-wrap"><div class="sc-bar" id="bar-temp" style="width:60%"></div></div>
+            <div class="sc-limit">Limit: 38°C</div>
+          </div>
+          <div class="sensor-card" id="sc-flood">
+            <div class="sc-top"><span class="sc-name">Floor Flood</span><div class="led green" id="led-flood"></div></div>
+            <div class="sc-val mono" id="val-flood">Dry</div>
+            <div class="sc-bar-wrap"><div class="sc-bar" id="bar-flood" style="width:0%"></div></div>
+            <div class="sc-limit">Threshold: Any water</div>
+          </div>
+          <div class="sensor-card" id="sc-exhaust">
+            <div class="sc-top"><span class="sc-name">Exhaust Fan</span><div class="led off" id="led-exhaust"></div></div>
+            <div class="sc-val mono" id="val-exhaust">OFF</div>
+            <div class="sc-bar-wrap"><div class="sc-bar green" id="bar-exhaust" style="width:0%"></div></div>
+            <div class="sc-limit">Auto + Manual</div>
+          </div>
+        </div>
+
+        <div class="odour-meter-wrap">
+          <div class="odour-meter-label">
+            <span>Overall Odour Index</span>
+            <span class="mono" id="odour-pct">18%</span>
+          </div>
+          <div class="odour-track">
+            <div class="odour-needle" id="odour-needle" style="left:18%"></div>
+          </div>
+          <div class="odour-scale"><span>Fresh</span><span>Moderate</span><span>Critical</span></div>
+        </div>
+
+        <label class="exhaust-toggle-row">
+          <span>Manual Exhaust Override</span>
+          <label class="switch">
+            <input type="checkbox" id="exhaustSwitch" onchange="toggleExhaust(this.checked)" />
+            <span class="slider-sw"></span>
+          </label>
+        </label>
+
+        <div class="alert-log-wrap">
+          <div class="mini-table-title">Alert Log</div>
+          <div class="alert-log" id="alert-log">
+            <div class="alert-entry info">
+              <span class="ae-dot"></span>
+              <span class="ae-time mono">--:--:--</span>
+              <span class="ae-msg">System initialised. All sensors online.</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- ═══ FOOTER STATS ══════════════════════════════════════ -->
+  <footer class="stats-footer">
+    <div class="stat-block">
+      <div class="stat-num green mono" id="stat-saved">0.00</div>
+      <div class="stat-lbl">Litres Saved Today</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-num mono" id="stat-sessions">0</div>
+      <div class="stat-lbl">Pedal Sessions</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-num mono" id="stat-flushes">0</div>
+      <div class="stat-lbl">Eco Flushes Used</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-num mono" id="stat-alerts">0</div>
+      <div class="stat-lbl">Alerts Fired</div>
+    </div>
+    <div class="stat-block">
+      <div class="stat-num green mono" id="stat-co2">0.0000</div>
+      <div class="stat-lbl">kg CO₂ Offset (est.)</div>
+    </div>
+  </footer>
+
+  <script src="js/simulation.js"></script>
+  <script src="js/pedal.js"></script>
+  <script src="js/toilet.js"></script>
+  <script src="js/alarm.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
